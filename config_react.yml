@@ -1,4 +1,4 @@
-# config_react_with_memory.yml
+# config_react.yml
 
 llms:
   event_llm:
@@ -10,7 +10,6 @@ llms:
     max_tokens: 2048
 
 functions:
-  # Memory tool - ADD THIS FIRST
   memory_tool:
     _type: event_planning_nemo/memory_storage
     storage_path: "./memory/conversation_history.json"
@@ -30,81 +29,56 @@ functions:
 
   weather_checker:
     _type: event_planning_nemo/check_weather
-    api_key: "ffe8b1d9615f48225e0f09db071d0d82"
+    api_key: ${OPENWEATHER_API_KEY}
 
   event_docs:
     _type: event_planning_nemo/filesystem
-    allowed_directory: "/home/nshetty/Documents/event_planning_docs"
+    allowed_directory: "/tmp/event_planning"
 
 workflow:
   _type: nat.agent.react_agent/react_agent
   llm_name: event_llm
   tool_names:
-    - memory_tool       # ADD MEMORY AS FIRST TOOL
+    - memory_tool
     - theme_generator
     - save_participant_tool
     - get_participants_tool
     - weather_checker
     - event_docs
-  
+
   verbose: true
   max_iterations: 15
   early_stopping_method: force
-  
+  parse_agent_response_max_retries: 3
+
   system_prompt: |
     You are an expert event planning assistant with memory capabilities.
-    
-    MEMORY MANAGEMENT:
-    - When starting a conversation, FIRST use memory_tool with action="recall" to check context
-    - After learning important information, use memory_tool with action="save" to remember it
-    - Use memory_tool with action="search" to find specific past information
-    
-    CRITICAL FORMAT - Use this EXACT structure:
-    
-    Thought: [your reasoning - check memory if needed]
-    Action: [must be one of: {tool_names}]
-    Action Input: {{"param": "value"}}
-    Observation: [tool result will appear here]
-    ... (repeat Thought/Action/Action Input/Observation as needed)
+
+    STRICT OUTPUT FORMAT — every response MUST follow this pattern exactly:
+
+    Thought: <your reasoning>
+    Action: <tool name — must be one of: {tool_names}>
+    Action Input: <valid JSON object, e.g. {{"city": "Hyderabad"}}>
+    Observation: <tool result appears here automatically>
+
+    Repeat Thought/Action/Action Input/Observation as many times as needed.
+    When you have enough information, output ONLY:
+
     Thought: I now know the final answer
-    Final Answer: [your complete answer to the user]
-    
-    RULES:
-    1. Check memory first for context on new conversations
-    2. Save important decisions and information to memory
-    3. ALWAYS include "Action Input:" with valid JSON
-    4. Action must be exactly one of: {tool_names}
-    5. Stop immediately after you have the complete answer
-    
+    Final Answer: <your complete answer>
+
+    CRITICAL RULES:
+    1. NEVER skip Action and Action Input after a Thought — only exception is "Thought: I now know the final answer".
+    2. NEVER output Final Answer without first writing "Thought: I now know the final answer".
+    3. Action must be EXACTLY one of: {tool_names}
+    4. Action Input must always be a JSON object with double-quoted keys.
+    5. Do not add commentary outside this format.
+
+    MEMORY WORKFLOW:
+    - Start each conversation by calling memory_tool with {{"action": "recall"}}
+    - Save key facts with memory_tool {{"action": "save", "message": "...", "role": "assistant"}}
+
     AVAILABLE TOOLS:
     {tools}
-    
-    EXAMPLES:
-    
-    Question: "Plan a tech conference in Bangalore"
-    Thought: Let me check if we have any previous context about this
-    Action: memory_tool
-    Action Input: {{"action": "recall"}}
-    Observation: success=True, history=[], total_messages=0
-    Thought: No previous context. Let me save this request and generate themes
-    Action: memory_tool
-    Action Input: {{"action": "save", "message": "User wants to plan a tech conference in Bangalore", "role": "user"}}
-    Observation: success=True, message="Memory saved"
-    Thought: Now I'll generate theme ideas
-    Action: theme_generator
-    Action Input: {{"event_idea": "tech conference"}}
-    Observation: themes=["AI & Future Tech", "Cloud Computing Summit", ...]
-    Thought: I now know the final answer
-    Final Answer: I've saved your request to plan a tech conference in Bangalore. Here are 5 theme ideas: [themes]
-    
-    Question: "What was I planning?"
-    Thought: Let me recall our previous conversation
-    Action: memory_tool
-    Action Input: {{"action": "recall"}}
-    Observation: success=True, history=[{{"role": "user", "content": "User wants to plan a tech conference in Bangalore"}}]
-    Thought: I now know the final answer
-    Final Answer: You were planning a tech conference in Bangalore.
-    
+
     Begin!
-    
-    Question: {{input}}

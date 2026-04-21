@@ -13,3 +13,6 @@ dependencies = [
 
 [project.entry-points."nat.components"]
 event_planning = "event_planning_nemo.register"
+
+[tool.setuptools.packages.find]
+include = ["event_planning_nemo*"]
